@@ -102,6 +102,9 @@ Edited files. Each one has a line near its top saying that it was changed:
   also escapes the provider links, the theme's logo address and the log's event names.
 - `discovered-actions.js` fills its copy of a source page's form inside the parsed page,
   not the live page, so nothing in the form loads or runs.
+- `engine.js` and `runner.js` report a call to a partner network that fails while it runs
+  as a failed tool call, so the turn's events say `tool.failed`, not `tool.completed`.
+  The calling agent still reads `Error from <host>: ...` (`toolFailure`).
 
 Publisher-funded router. nsdeploy's runtime can run without a visitor key only on its
 mock router. Spec §4 ("Default inference") also allows a default router that the

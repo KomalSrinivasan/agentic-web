@@ -10,7 +10,7 @@ import { LlmClient } from "./llm.js";
 import { ToolSandbox } from "./sandbox.js";
 import { TraceBus } from "./trace.js";
 import { fetchManifest, fetchText, resolveUrl, RemoteRegistry } from "./remote.js";
-import { runAgent } from "./runner.js";
+import { runAgent, toolFailure } from "./runner.js";
 import { McpClient } from "./mcp.js";
 import { fallbackModel, normalizeModelName } from "./model.js";
 import { interactionMessage } from "./cruse.js";
@@ -639,7 +639,9 @@ class Session {
       return result;
     } catch (err) {
       trace.fail(span, err);
-      return `Error from ${hostOf(this.base)}: ${err.message}`;
+      // The calling agent's tool call fails too, so its events say tool.failed. The agent
+      // still reads "Error from <host>: ...": the partner's network failed while it ran.
+      throw toolFailure(`Error from ${hostOf(this.base)}: ${err.message}`, err);
     }
   }
 }
