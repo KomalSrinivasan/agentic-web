@@ -112,6 +112,8 @@ Edited files. Each one has a line near its top saying that it was changed:
   pass what they write as HTML, parse as HTML or load as a script through
   `trusted-types.js`, so the chat works under `require-trusted-types-for 'script'`. `ui.js`
   also escapes the provider links, the theme's logo address and the log's event names.
+- `mcp.js` does not follow a redirect from an MCP server. The peer policy is checked on
+  the server's listed URL only, so the call fails instead of reaching another origin.
 - `discovered-actions.js` fills its copy of a source page's form inside the parsed page,
   not the live page, so nothing in the form loads or runs.
 
