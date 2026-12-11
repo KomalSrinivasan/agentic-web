@@ -10,7 +10,7 @@ import { LlmClient } from "./llm.js";
 import { ToolSandbox } from "./sandbox.js";
 import { TraceBus } from "./trace.js";
 import { fetchManifest, fetchText, resolveUrl, RemoteRegistry } from "./remote.js";
-import { runAgent } from "./runner.js";
+import { runAgent, toolFailure } from "./runner.js";
 import { McpClient } from "./mcp.js";
 import { fallbackModel, normalizeModelName } from "./model.js";
 import { interactionMessage } from "./cruse.js";
@@ -122,7 +122,7 @@ export class Engine {
     this.agentRunner = null; // set by enableLangChain(); neuro-san-web owns the loop
     this.history = []; // top-level conversation turns ([{role,content}]) across runs
     this.consent = new Map(); // peerOrigin -> "always" (remembered approvals)
-    this.consentTail = Promise.resolve(); // serialize modal decisions for parallel tools
+    this.consentTail = Promise.resolve(); // one visitor dialog at a time (askVisitor)
     this.onConsent = null; // UI hook: async (info) => "allow"|"always"|"decline"
     this.onLinkRequired = null; // UI hook: async ({reference,...}) => peer URL|null
     this.runtimeAllowedPeers = new Set(); // origins of links the publisher bound in links.json
@@ -140,28 +140,34 @@ export class Engine {
     this.actionSubmissions.clear();
   }
 
-  // Ask the user to approve contacting another hosted network. Remembers
-  // "always" per origin; defaults to allow when no UI hook is attached (headless).
-  // The time a card is open is the visitor's, not the agents': it moves the
-  // message's deadline on by as long. Cards are shown one at a time, so time
-  // on two cards is never counted twice.
-  async requestConsent(info, composition = null) {
-    const decide = async () => {
-      if (this.consent.get(info.peerOrigin) === "always") return "allow";
-      if (typeof this.onConsent !== "function") return "allow";
+  // Ask the visitor something during a message: a consent card, the website-action
+  // confirmation or the link prompt. The time one is open is the visitor's, not the
+  // agents': it moves the message's deadline on by as long. They are shown one at a
+  // time, in the order asked, so no time is counted twice.
+  askVisitor(ask, composition = null) {
+    const run = async () => {
       const shownAt = Date.now();
-      let decision;
       try {
-        decision = await this.onConsent(info);
+        return await ask();
       } finally {
         if (Number.isFinite(composition?.deadline)) composition.deadline += Date.now() - shownAt;
       }
-      if (decision === "always") { this.consent.set(info.peerOrigin, "always"); return "allow"; }
-      return decision || "allow";
     };
-    const pending = this.consentTail.then(decide, decide);
+    const pending = this.consentTail.then(run, run);
     this.consentTail = pending.then(() => undefined, () => undefined);
     return pending;
+  }
+
+  // Ask the user to approve contacting another hosted network. Remembers
+  // "always" per origin; defaults to allow when no UI hook is attached (headless).
+  async requestConsent(info, composition = null) {
+    return this.askVisitor(async () => {
+      if (this.consent.get(info.peerOrigin) === "always") return "allow";
+      if (typeof this.onConsent !== "function") return "allow";
+      const decision = await this.onConsent(info);
+      if (decision === "always") { this.consent.set(info.peerOrigin, "always"); return "allow"; }
+      return decision || "allow";
+    }, composition);
   }
 
   // Load the prebuilt LangChain.js AgentRunner bundle and use it as the loop.
@@ -329,7 +335,7 @@ export class Engine {
     return `${origin}/${entry.name}`;
   }
 
-  async resolveLink(reference, network, base, parentSpan, manifest) {
+  async resolveLink(reference, network, base, parentSpan, composition = null, manifest = null) {
     const published = network.config.links?.[reference] || null; // links.json as compiled; setLink() never changes it
     let target = network.getLink(reference) || this._storedLink(base, network.name, reference);
     let needsValidation = false;
@@ -337,12 +343,12 @@ export class Engine {
       if (typeof this.onLinkRequired !== "function") {
         throw new Error(`Agent-network link '${reference}' is unresolved. Supply a peer nsDeploy URL.`);
       }
-      target = await this.onLinkRequired({
+      target = await this.askVisitor(() => this.onLinkRequired({
         reference,
         sourceNetwork: network.name,
         sourceOrigin: base,
         parentSpan,
-      });
+      }), composition);
       if (!target) return null;
       needsValidation = true;
     }
@@ -400,9 +406,9 @@ export class Engine {
       onAnswerDelta: isTop ? (t) => self.onAnswerDelta?.(t) : undefined,
       resolveRemote: (ref, callChain, parentSpan) => self.resolveRemote(ref, callChain || chain, parentSpan, manifest, base),
       resolveMcp: (ref, parentSpan) => self.resolveMcp(ref, parentSpan, slyData, manifest),
-      resolveLink: (ref, parentSpan) => self.resolveLink(ref, network, base, parentSpan, manifest),
+      resolveLink: (ref, parentSpan) => self.resolveLink(ref, network, base, parentSpan, composition, manifest),
       requestConsent: (info) => self.requestConsent(info, composition),
-      confirmWebsiteActions: (items) => self.onActionConfirm(items),
+      confirmWebsiteActions: (items) => self.askVisitor(() => self.onActionConfirm(items), composition),
       // LangChain.js AgentRunner intrinsic (neuro-san-web owns the loop)
       // The bundled LangChain runner expects an HTTP OpenAI-compatible endpoint.
       // Static bundles use the dependency-free manual loop for browser://mock.
@@ -649,7 +655,9 @@ class Session {
       return result;
     } catch (err) {
       trace.fail(span, err);
-      return `Error from ${hostOf(this.base)}: ${err.message}`;
+      // The calling agent's tool call fails too, so its events say tool.failed. The agent
+      // still reads "Error from <host>: ...": the partner's network failed while it ran.
+      throw toolFailure(`Error from ${hostOf(this.base)}: ${err.message}`, err);
     }
   }
 }

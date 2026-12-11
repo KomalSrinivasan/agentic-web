@@ -50,9 +50,34 @@ class RemoteRegistryTest {
   static testInvalidAddress() {
     assert.throws(RemoteRegistry.peerOf.bind(null, "http://", RemoteRegistryTest.PARTNER_BASE), TypeError);
   }
+
+  /**
+   * The name is decoded, so it matches the name the manifest lists. The key uses the
+   * decoded name too, as the engine's call chain does.
+   */
+  static testEncodedName() {
+    assert.deepEqual(RemoteRegistry.peerOf("https://partner.test/tours/caf%C3%A9", RemoteRegistryTest.PARTNER_BASE), {
+      folder: "https://partner.test/tours",
+      name: "café",
+      key: "https://partner.test/tours::café",
+    });
+    assert.equal(RemoteRegistry.peerOf("https://partner.test/tours/café", RemoteRegistryTest.PARTNER_BASE).name, "café");
+    assert.equal(RemoteRegistry.peerOf("my net", RemoteRegistryTest.PARTNER_BASE).name, "my net");
+  }
+
+  /**
+   * A name that is not valid encoding stays as it is, and an address with no name gives
+   * no name.
+   */
+  static testNameThatCannotBeDecoded() {
+    assert.equal(RemoteRegistry.peerOf("https://partner.test/tours/100%", RemoteRegistryTest.PARTNER_BASE).name, "100%");
+    assert.equal(RemoteRegistry.peerOf("https://partner.test/", RemoteRegistryTest.PARTNER_BASE).name, undefined);
+  }
 }
 
 test("a full partner address names its own folder and network", RemoteRegistryTest.testFullAddress);
 test("a relative partner address is read against the folder of the network that lists it", RemoteRegistryTest.testRelativeAddress);
 test("the cache and the cycle check use the same key as peerOf", RemoteRegistryTest.testSameKeyEverywhere);
 test("an address that is not a URL raises a TypeError", RemoteRegistryTest.testInvalidAddress);
+test("a partner's network name is decoded", RemoteRegistryTest.testEncodedName);
+test("a name that is not valid encoding stays as it is", RemoteRegistryTest.testNameThatCannotBeDecoded);

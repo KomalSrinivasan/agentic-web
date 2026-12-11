@@ -207,6 +207,36 @@ class EngineModelTest {
   }
 
   /**
+   * A partner network whose name has a space runs. The URL parser encodes the space, and
+   * the engine still finds the name the manifest lists.
+   */
+  static async testPartnerNameWithSpace() {
+    const caller = FakeSites.network({}, [
+      FakeSites.agent("caller_front", [FakeSites.PARTNER_URL], {}),
+    ]);
+    const partner = FakeSites.network({}, [
+      FakeSites.agent("partner_front", ["/more desk"], {}),
+    ]);
+    const sites = new FakeSites(caller, partner, {
+      caller_front: [FakeSites.PARTNER_TOOL],
+      partner_front: ["more_desk"],
+    });
+    const manifest = FakeSites.manifest("partner_net", [FakeSites.PARTNER], FakeSites.PARTNER_ROUTER);
+    manifest.networks.push({
+      name: "more desk",
+      hocon: "./more_desk.network.json",
+    });
+    sites.files.set(`${FakeSites.PARTNER}/agent-manifest.json`, manifest);
+    sites.files.set(`${FakeSites.PARTNER}/more_desk.network.json`, FakeSites.network({}, [
+      FakeSites.agent("more_front", [], {}),
+    ]));
+    const result = await EngineModelTest.runTurn(sites, "visitor-model");
+    assert.equal(result.text, "caller_front answer");
+    assert.equal(sites.calls("more_front"), 1, "The partner's network named \"more desk\" did not run.");
+    assert.deepEqual(sites.unexpected, []);
+  }
+
+  /**
    * With no key, the publisher-funded router is chosen and is not called a mock. A saved
    * override that is that router stays publisher-funded.
    */
@@ -270,6 +300,7 @@ test("a model set only on the caller's front agent is passed to the partner", En
 test("a partner stops at the caller's step limit, and the caller's agents keep theirs", EngineModelTest.testPartnerStopsAtCallerSteps);
 test("a partner stops at a lower limit set on the caller's front agent", EngineModelTest.testPartnerFollowsCallerFrontLimit);
 test("a relative address in a partner network points to the partner's site", EngineModelTest.testPartnerRelativeAddress);
+test("a partner network whose name has a space runs", EngineModelTest.testPartnerNameWithSpace);
 test("with no key, the publisher-funded router is chosen and not called a mock", EngineModelTest.testFundedRouterWithNoKey);
 test("a visitor's own key goes to byok_router, never to the publisher-funded router", EngineModelTest.testVisitorKeyGoesToByok);
 test("only the manifest makes a router publisher-funded", EngineModelTest.testFundedNeedsTheManifest);

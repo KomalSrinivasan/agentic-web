@@ -45,8 +45,9 @@ Edited files. Each one has a line near its top saying that it was changed:
 - `engine.js` passes the page's confirmation dialog to `runner.js`. It also runs a partner
   network on the visitor's model or, when the visitor picked none, on this site's
   front-agent model, and passes this site's step limit, so a partner network cannot choose
-  what the visitor pays for. Time the visitor spends on a consent card does not count
-  against the message's 90 seconds.
+  what the visitor pays for. Time the visitor spends on a consent card, the confirmation
+  dialog or the link prompt does not count against the message's 90 seconds, and they
+  are shown one at a time.
   A link the visitor types into a link slot, or one saved from an earlier visit, must pass
   the published `peer_policy` of the network that asks for it before the runtime contacts
   that site, and it no longer allows its origin for the rest of the page. A link the
@@ -81,6 +82,9 @@ Edited files. Each one has a line near its top saying that it was changed:
   action marked `confirmsInWindow` shows its own confirmation in that window, so the
   bridge skips its generic dialog.
 - `actions.js` keeps an action's `confirmsInWindow` mark.
+- `hocon.js` stops with a parse error at a `}` inside an array, as when a `]` is
+  missing, instead of looping until the page runs out of memory. This covers the site's
+  own network files and the partner network files it runs.
 - `index.js` tells visitors that only actions that cannot be undone ask first, when the
   site offers `website_*` tools. Opening its "website actions connected" line lists the
   page's actions by name and marks the ones that ask first. It also finishes an
@@ -104,8 +108,9 @@ Edited files. Each one has a line near its top saying that it was changed:
 - `remote.js` adds `RemoteRegistry.peerOf`, which finds the network a partner address
   points to: the folder it is served from, and its name. `engine.js` and the cycle check
   in `runner.js` both use it, so they always mean the same network. A relative address,
-  such as `/other_network`, is read against the folder of the network that lists it, so
-  in a partner network it points to the partner's site, not the visitor's.
+  such as `/other_network`, is read the way a browser reads a link on the site of the
+  network that lists it, so in a partner network it points to the partner's site, not the
+  visitor's. The name is decoded, so `my%20net` finds the network `my net`.
 - `engine.js`, `ui.js` and `in-use-line.js` also support a publisher-funded router; see
   below.
 - `ui.js`, `cruse-render.js`, `discovered-actions.js`, `form-actions.js` and `sandbox.js`
@@ -114,6 +119,9 @@ Edited files. Each one has a line near its top saying that it was changed:
   also escapes the provider links, the theme's logo address and the log's event names.
 - `discovered-actions.js` fills its copy of a source page's form inside the parsed page,
   not the live page, so nothing in the form loads or runs.
+- `engine.js` and `runner.js` report a call to a partner network that fails while it runs
+  as a failed tool call, so the turn's events say `tool.failed`, not `tool.completed`.
+  The calling agent still reads `Error from <host>: ...` (`toolFailure`).
 
 Publisher-funded router. nsdeploy's runtime can run without a visitor key only on its
 mock router. Spec §4 ("Default inference") also allows a default router that the
