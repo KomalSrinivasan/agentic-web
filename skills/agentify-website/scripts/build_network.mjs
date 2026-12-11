@@ -912,7 +912,7 @@ class NetworkBuilder {
       }
     }
     if (Object.keys(resolved.link_slots || {}).length) {
-      this.warnings.push("link_slots makes the chat ask the visitor for a URL and allows that origin for the whole page. Name the partner's full URL in tools instead.");
+      this.warnings.push("link_slots makes the chat ask the visitor for a URL. Name the partner's full URL in tools instead.");
     }
     const imports = (manifest.linking || {}).imports;
     if (Array.isArray(imports) && imports.length) {
@@ -951,7 +951,7 @@ class NetworkBuilder {
       url = null;
     }
     // The runtime reads the network name from the last path segment and the manifest from
-    // the folder before it (runtime/engine.js, resolveRemote).
+    // the folder before it (runtime/remote.js, RemoteRegistry.peerOf).
     if (url === null || url.pathname.endsWith("/") || ref.includes("?") || ref.includes("#")) {
       this.errors.push(`${agentName}: partner ${ref} must end in the network name, with no "/" at the end, no query and no "#", such as https://partner.example/partner_network.`);
       return null;
