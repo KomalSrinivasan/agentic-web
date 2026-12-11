@@ -73,11 +73,23 @@ export function filterSlyData(slyData, allowedKeys) {
   return Object.fromEntries(fields);
 }
 
+// The fields an agent may send on. As in neuro-san, a plain allow.sly_data rule counts
+// only when allow.to_downstream has no sly_data rule, even a null one.
 export function allowedDownstreamSly(agentSpec) {
-  return agentSpec?.allow?.to_downstream?.sly_data ?? null;
+  const allow = agentSpec?.allow;
+  if (!isPlainObject(allow)) return null;
+  const toDownstream = allow.to_downstream;
+  if (isPlainObject(toDownstream) && Object.prototype.hasOwnProperty.call(toDownstream, "sly_data")) {
+    return toDownstream.sly_data;
+  }
+  return allow.sly_data ?? null;
 }
 export function allowedUpstreamSly(agentSpec) {
   return agentSpec?.allow?.to_upstream?.sly_data ?? null;
+}
+// The fields an agent accepts back from a partner network it called.
+export function allowedFromDownstreamSly(agentSpec) {
+  return agentSpec?.allow?.from_downstream?.sly_data ?? null;
 }
 
 // --- external / MCP URL parsing (mirrors external_agent_parsing.py) ----------

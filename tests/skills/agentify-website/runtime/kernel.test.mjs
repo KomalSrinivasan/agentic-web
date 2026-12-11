@@ -1,12 +1,14 @@
 // Checks that the skill's runtime filters sly_data by an allow rule in each of
-// neuro-san's three forms: a list, a dict and a boolean.
+// neuro-san's three forms: a list, a dict and a boolean. Also checks which rule it uses
+// for what goes to a partner.
 // Run from the repository root: node --test "tests/**/*.test.mjs"
 import assert from "node:assert/strict";
 import test from "node:test";
-import { filterSlyData } from "../../../../skills/agentify-website/runtime/kernel.js";
+import { allowedDownstreamSly, filterSlyData } from "../../../../skills/agentify-website/runtime/kernel.js";
 
 /**
- * Filters one visitor's sly_data with filterSlyData and checks which fields pass.
+ * Filters one visitor's sly_data with filterSlyData and checks which fields pass. Also
+ * checks which rule allowedDownstreamSly picks for what goes to a partner.
  */
 class KernelTest {
   /**
@@ -92,6 +94,34 @@ class KernelTest {
     assert.equal(Object.getPrototypeOf(out), Object.prototype);
     assert.deepEqual(Object.keys(out), ["__proto__"]);
   }
+
+  /**
+   * Build an agent spec with a plain allow.sly_data rule for the postcode.
+   *
+   * :param toDownstream: The allow.to_downstream block, or undefined for none.
+   * :return: The agent spec.
+   */
+  static plainRuleSpec(toDownstream) {
+    const allow = {sly_data: ["postcode"]};
+    if (toDownstream !== undefined) allow.to_downstream = toDownstream;
+    return {allow: allow};
+  }
+
+  /**
+   * A plain allow.sly_data rule counts only when allow.to_downstream has no sly_data rule.
+   * A to_downstream rule wins, even an empty or null one.
+   */
+  static testPlainRuleIsAFallback() {
+    assert.deepEqual(allowedDownstreamSly(KernelTest.plainRuleSpec(undefined)), ["postcode"]);
+    assert.deepEqual(allowedDownstreamSly(KernelTest.plainRuleSpec({})), ["postcode"]);
+    assert.deepEqual(allowedDownstreamSly(KernelTest.plainRuleSpec(["customer_name"])), ["postcode"]);
+    assert.deepEqual(allowedDownstreamSly(KernelTest.plainRuleSpec({sly_data: ["customer_name"]})), ["customer_name"]);
+    assert.deepEqual(allowedDownstreamSly(KernelTest.plainRuleSpec({sly_data: []})), []);
+    assert.equal(allowedDownstreamSly(KernelTest.plainRuleSpec({sly_data: null})), null);
+    assert.equal(allowedDownstreamSly({allow: "postcode"}), null);
+    assert.equal(allowedDownstreamSly({}), null);
+    assert.equal(allowedDownstreamSly(null), null);
+  }
 }
 
 test("a list rule passes the fields it names", KernelTest.testList);
@@ -101,3 +131,4 @@ test("true passes every field and false passes none", KernelTest.testBooleans);
 test("with no sly_data, no form of rule throws", KernelTest.testEmptySlyData);
 test("a plain string rule passes nothing", KernelTest.testStringRule);
 test("only the visitor's own fields pass", KernelTest.testOwnFieldsOnly);
+test("a plain allow.sly_data rule counts only with no to_downstream rule", KernelTest.testPlainRuleIsAFallback);
