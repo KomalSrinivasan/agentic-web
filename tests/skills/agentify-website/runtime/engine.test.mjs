@@ -237,6 +237,32 @@ class EngineModelTest {
   }
 
   /**
+   * A front agent whose sly_data rule is a dict, one of neuro-san's forms, still calls
+   * its partner.
+   */
+  static async testPartnerCallWithDictSlyRule() {
+    const rule = {
+      postcode: true,
+      customer_name: false,
+    };
+    const caller = FakeSites.network({}, [
+      FakeSites.agent("caller_front", [FakeSites.PARTNER_URL], {
+        allow: {to_downstream: {sly_data: rule}},
+      }),
+    ]);
+    const partner = FakeSites.network({}, [
+      FakeSites.agent("partner_front", [], {}),
+    ]);
+    const sites = new FakeSites(caller, partner, {
+      caller_front: [FakeSites.PARTNER_TOOL],
+    });
+    const result = await EngineModelTest.runTurn(sites, "visitor-model");
+    assert.equal(result.text, "caller_front answer");
+    assert.equal(sites.calls("partner_front"), 1, "The partner did not run.");
+    assert.deepEqual(sites.unexpected, []);
+  }
+
+  /**
    * With no key, the publisher-funded router is chosen and is not called a mock. A saved
    * override that is that router stays publisher-funded.
    */
@@ -301,6 +327,7 @@ test("a partner stops at the caller's step limit, and the caller's agents keep t
 test("a partner stops at a lower limit set on the caller's front agent", EngineModelTest.testPartnerFollowsCallerFrontLimit);
 test("a relative address in a partner network points to the partner's site", EngineModelTest.testPartnerRelativeAddress);
 test("a partner network whose name has a space runs", EngineModelTest.testPartnerNameWithSpace);
+test("a front agent with a dict sly_data rule still calls its partner", EngineModelTest.testPartnerCallWithDictSlyRule);
 test("with no key, the publisher-funded router is chosen and not called a mock", EngineModelTest.testFundedRouterWithNoKey);
 test("a visitor's own key goes to byok_router, never to the publisher-funded router", EngineModelTest.testVisitorKeyGoesToByok);
 test("only the manifest makes a router publisher-funded", EngineModelTest.testFundedNeedsTheManifest);

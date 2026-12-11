@@ -81,6 +81,12 @@ Edited files. Each one has a line near its top saying that it was changed:
 - `hocon.js` stops with a parse error at a `}` inside an array, as when a `]` is
   missing, instead of looping until the page runs out of memory. This covers the site's
   own network files and the partner network files it runs.
+- `kernel.js` reads a `sly_data` rule in an `allow` block in all three of neuro-san's
+  forms: a list of field names, a dict that maps a field to `true`, `false` or a new
+  name, and `true` or `false`. nsdeploy's `filterSlyData` accepts only a list, so a dict
+  or boolean rule on a front agent makes every partner call fail. Any other rule, such as
+  a plain string, lets nothing through. As in neuro-san, `"*"` in a list names a field
+  called `*`; it does not let every field through.
 - `index.js` tells visitors that only actions that cannot be undone ask first, when the
   site offers `website_*` tools. Opening its "website actions connected" line lists the
   page's actions by name and marks the ones that ask first. It also finishes an
