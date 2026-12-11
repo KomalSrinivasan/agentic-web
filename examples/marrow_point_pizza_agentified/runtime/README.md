@@ -45,8 +45,9 @@ Edited files. Each one has a line near its top saying that it was changed:
 - `engine.js` passes the page's confirmation dialog to `runner.js`. It also runs a partner
   network on the visitor's model or, when the visitor picked none, on this site's
   front-agent model, and passes this site's step limit, so a partner network cannot choose
-  what the visitor pays for. Time the visitor spends on a consent card does not count
-  against the message's 90 seconds.
+  what the visitor pays for. Time the visitor spends on a consent card, the confirmation
+  dialog or the link prompt does not count against the message's 90 seconds, and they
+  are shown one at a time.
 - `cruse.js` accepts CRUSE replies without code fences and merges forms from several
   agents into one. It also tells agents about the `render_cruse` tool.
 - `ui.js` shows a time picker for `format: "time"` fields and option labels from
