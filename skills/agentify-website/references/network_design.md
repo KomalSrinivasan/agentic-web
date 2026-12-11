@@ -110,6 +110,13 @@ as an agent lists a neuro-san toolbox tool:
 - When another site calls this network, its agents get only the actions
   `bridge/bridge-actions.js` shares, and only the ones each agent lists.
 - `build_network.mjs --manifest` checks all of this.
+- A network file built before these toolbox agents has none. The runtime then gives each
+  of its agents every action it may call, as older runtimes did. Build again to choose
+  per agent.
+- A site whose copy of `runtime/` is older than toolbox agents cannot call this network:
+  its runtime stops each agent that lists a shared action with "Duplicate website tool".
+  Tell partner sites to copy the current `runtime/` before you publish a network built
+  this way.
 
 ## Delegation without AAOSA
 

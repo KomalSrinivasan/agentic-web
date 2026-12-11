@@ -58,7 +58,9 @@ partners, each after its own card (`runtime/engine.js`, `_assertAllowedPeer`).
   `bridge/bridge-actions.js` with `availability: "bridge"`, the page's origin or `"*"` in
   `callerOrigins`, their names in the partner's own `actions.agentTools`
   (`runtime/runner.js`, `websiteToolRefusal`), and only for the partner's agents that
-  list them as `website_<name>`. Each call runs the partner's own code on
+  list them as `website_<name>`. A partner network file built before toolbox agents
+  lists none, and then each of its agents gets every action its bridge shares
+  (`runtime/runner.js`, `buildToolTable`). Each call runs the partner's own code on
   the partner's origin (`runtime/action-transport.js`, `registerRemoteActions`).
   - A read runs in a new hidden frame.
   - A write, meaning any action that changes something (`effect: "write"` or
@@ -111,7 +113,10 @@ Do this for every site.
      user skipped the checkpoint), keep the exact origins;
    - keep its name in the manifest's `actions.agentTools`, and `website_<name>` in the
      `tools` of each agent that calls it: a partner's agents get only the actions listed
-     in both;
+     in both. A site whose copy of `runtime/` is older than toolbox agents cannot call
+     this network: its runtime stops each agent that lists a shared action with
+     "Duplicate website tool". Tell the sites that call this one to copy the current
+     `runtime/`;
    - read nothing from the page: the bridge frame has none. Use the site's data and
      business code with a fresh store or the site's server, and for facts that only the
      page's HTML holds, fetch the page and parse it with `DOMParser`, as the template's

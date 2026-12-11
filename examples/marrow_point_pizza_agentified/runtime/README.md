@@ -36,7 +36,11 @@ Edited files. Each one has a line near its top saying that it was changed:
   as a `website_<name>` tool and runs it through the site's action registry. An agent gets
   only the actions its own `tools` list names. The network file holds a toolbox agent for
   each, such as `{"name": "website_add_to_cart", "toolbox": "website_add_to_cart"}`, as
-  in neuro-san; the build adds it when an agent lists the name alone. Actions with the
+  in neuro-san; the build adds it when an agent lists the name alone. A network file
+  built before toolbox agents has none, and then each of its agents gets every action it
+  may call, as older runtimes gave them. An older runtime, without toolbox agents, stops
+  each agent that lists an action it may call with "Duplicate website tool". So a site
+  built with them can be called only by sites with this runtime. Actions with the
   `irreversible` effect ask the visitor first. A partner network never gets this site's
   actions. It gets only the actions its own bridge shares with this site that its own
   `actions.agentTools` lists (`websiteToolRefusal`) and its own agents list. Reads run in

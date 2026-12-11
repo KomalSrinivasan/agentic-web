@@ -228,10 +228,10 @@ export async function buildToolTable(ctx, spec, chain, parentSpan) {
       }));
     } else if (c.kind === "toolbox" && siteActionName(c.spec)) {
       // Publisher opt-in: a toolbox agent that names a site action gives it to the agents
-      // that list it, as a neuro-san toolbox does for a coded tool. An agent gets no other
-      // website actions. The model sees the toolbox agent's name with the action's own
-      // description and input schema. websiteToolRefusal says which ones this network may
-      // call.
+      // that list it, as a neuro-san toolbox does for a coded tool. In a network with
+      // toolbox agents, an agent gets no other website actions. The model sees the toolbox
+      // agent's name with the action's own description and input schema.
+      // websiteToolRefusal says which ones this network may call.
       const action = actions.get(siteActionName(c.spec));
       const reason = websiteToolRefusal(ctx, action);
       if (reason) {
@@ -246,6 +246,18 @@ export async function buildToolTable(ctx, spec, chain, parentSpan) {
       const name = safeName(c.ref);
       toolByName.set(name, c);
       toolSchemas.push(schemaFor(name, c.spec.function));
+    }
+  }
+  // A network file built before toolbox agents names none. Each of its agents then gets
+  // every action websiteToolRefusal allows, as older runtimes gave them, so a partner that
+  // has not rebuilt keeps its actions.
+  if (!namesWebsiteToolbox(network)) {
+    for (const action of actions.values()) {
+      if (websiteToolRefusal(ctx, action)) continue;
+      const name = `website_${action.name}`;
+      if (toolByName.has(name)) throw new Error(`Duplicate website tool: ${name}`);
+      toolByName.set(name, { kind: "website", ref: action.ref, parallelSafe: false });
+      toolSchemas.push(schemaFor(name, { description: action.description, parameters: action.inputSchema }));
     }
   }
   if (network.config?.cruse) {
@@ -286,10 +298,26 @@ function siteActionName(spec) {
   return spec.toolbox.startsWith("website_") ? spec.toolbox.slice("website_".length) : null;
 }
 
+// Whether any agent in the network is a toolbox agent for a site action. A network file
+// built before toolbox agents has none.
+function namesWebsiteToolbox(network) {
+  for (const agent of network.config?.tools || []) {
+    if (siteActionName(agent)) return true;
+  }
+  return false;
+}
+
 // Whether one agent gets at least one website tool from buildToolTable: an entry in its
-// tools that names an action this network may call.
+// tools that names an action this network may call or, in an older network file, any
+// action this network may call.
 function agentHasWebsiteTools(ctx, network, spec) {
   const actions = siteActions(ctx, network);
+  if (!namesWebsiteToolbox(network)) {
+    for (const action of actions.values()) {
+      if (!websiteToolRefusal(ctx, action)) return true;
+    }
+    return false;
+  }
   for (const ref of spec?.tools || []) {
     const entry = typeof ref === "string" ? network.getAgentSpec(ref) : null;
     const action = siteActionName(entry);

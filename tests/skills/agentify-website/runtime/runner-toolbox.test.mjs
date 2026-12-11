@@ -1,4 +1,5 @@
-// Checks how runtime/runner.js gives website actions to agents: only through toolbox agents.
+// Checks how runtime/runner.js gives website actions to agents: through toolbox agents, or
+// to every agent in a network file built before them.
 // Run from the repository root: node --test "tests/**/*.test.mjs"
 // The actions are small fakes and the model is scripted. Nothing is fetched and no model is called.
 import assert from "node:assert/strict";
@@ -10,10 +11,12 @@ import { TraceBus } from "../../../../skills/agentify-website/runtime/trace.js";
 import { ScriptedModel } from "../../../../skills/agentify-website/templates/tests/scripted_model.mjs";
 
 /**
- * Tests website tools built from toolbox agents.
+ * Tests website tools built from toolbox agents, and the fallback for network files built
+ * before them.
  *
  * The site is a pizza shop with four registered actions, three of them in agentTools. The
- * toolbox network has a front agent with two subagents, each listing its own entries.
+ * toolbox network has a front agent with two subagents, each listing its own entries. The
+ * older network has the same agents and no toolbox agents.
  */
 class RunnerToolboxTest {
   /**
@@ -238,6 +241,24 @@ class RunnerToolboxTest {
         RunnerToolboxTest.toolboxAgent("get_menu"),
         RunnerToolboxTest.toolboxAgent("add_to_cart"),
         RunnerToolboxTest.toolboxAgent("place_order"),
+      ],
+    };
+  }
+
+  /**
+   * A network file as the build wrote it before toolbox agents: the front agent and one
+   * subagent, and no toolbox agents.
+   *
+   * :return: The network config.
+   */
+  static oldConfig() {
+    return {
+      cruse: true,
+      tools: [
+        RunnerToolboxTest.agent("front", [
+          "order_agent",
+        ]),
+        RunnerToolboxTest.agent("order_agent", []),
       ],
     };
   }
@@ -530,21 +551,59 @@ class RunnerToolboxTest {
   }
 
   /**
-   * A network without toolbox agents gives no agent a website action, even one listed in
-   * agentTools.
+   * A network file built before toolbox agents names none. Each agent then gets every
+   * action in agentTools, as older runtimes gave them. secret_admin stays out.
    */
-  static async testWithoutEntriesNoAgentGetsAny() {
-    const config = {
-      tools: [
-        RunnerToolboxTest.agent("front", [
-          "order_agent",
-        ]),
-        RunnerToolboxTest.agent("order_agent", []),
-      ],
+  static async testOldNetworkGivesEveryAgentAll() {
+    const ctx = RunnerToolboxTest.context(RunnerToolboxTest.oldConfig(), null, RunnerToolboxTest.approve, RunnerToolboxTest.ACTIONS);
+    assert.deepEqual((await RunnerToolboxTest.tools(ctx, "front")).names, [
+      "order_agent",
+      "website_get_menu",
+      "website_add_to_cart",
+      "website_place_order",
+      "render_cruse",
+    ]);
+    const order = await RunnerToolboxTest.tools(ctx, "order_agent");
+    assert.deepEqual(order.names, [
+      "website_get_menu",
+      "website_add_to_cart",
+      "website_place_order",
+      "render_cruse",
+    ]);
+    assert.equal(order.schemas[1].function.description, RunnerToolboxTest.ACTIONS[1].description);
+    assert.equal(order.table.get("website_add_to_cart").kind, "website");
+  }
+
+  /**
+   * A partner's network file built before toolbox agents still gets the actions its
+   * bridge shares with this page. Its add_to_cart runs only in its own window, so that one
+   * stays out.
+   */
+  static async testOldPartnerNetworkKeepsShared() {
+    const network = new AgentNetwork(RunnerToolboxTest.oldConfig(), "marrow_point_harbor_tours");
+    const partner = {
+      network: network,
+      manifest: {
+        actions: {
+          agentTools: [
+            "book_tour",
+            "add_to_cart",
+          ],
+        },
+      },
+      actions: RunnerToolboxTest.partnerRegistry(),
+      baseOrigin: RunnerToolboxTest.PARTNER_BASE,
+      displayOrigin: new URL(RunnerToolboxTest.PARTNER_BASE).host,
+      trace: new TraceBus(),
+      isTop: false,
+      frontMan: network.findFrontMan(),
+      confirmWebsiteActions: RunnerToolboxTest.approve,
     };
-    const ctx = RunnerToolboxTest.context(config, null, RunnerToolboxTest.approve, RunnerToolboxTest.ACTIONS);
-    assert.deepEqual((await RunnerToolboxTest.tools(ctx, "front")).names, ["order_agent"]);
-    assert.deepEqual((await RunnerToolboxTest.tools(ctx, "order_agent")).names, []);
+    assert.deepEqual((await RunnerToolboxTest.tools(partner, "front")).names, [
+      "order_agent",
+      "website_book_tour",
+      "render_cruse",
+    ]);
   }
 
   /**
@@ -614,18 +673,10 @@ class RunnerToolboxTest {
   }
 
   /**
-   * Without toolbox agents, no agent has website tools, so no agent gets the note.
+   * In a network file built before toolbox agents, every agent has website tools, so every
+   * model call carries the note, as with older runtimes.
    */
-  static async testNoNoteWithoutEntries() {
-    const config = {
-      cruse: true,
-      tools: [
-        RunnerToolboxTest.agent("front", [
-          "order_agent",
-        ]),
-        RunnerToolboxTest.agent("order_agent", []),
-      ],
-    };
+  static async testOldNetworkNoteEverywhere() {
     const model = new ScriptedModel([
       {
         tool: "order_agent",
@@ -634,11 +685,11 @@ class RunnerToolboxTest {
       { text: "I have no tool for that." },
       { text: "Sorry, I can't add it here." },
     ]);
-    const ctx = RunnerToolboxTest.context(config, model, RunnerToolboxTest.approve, RunnerToolboxTest.ACTIONS.slice(0, 3));
+    const ctx = RunnerToolboxTest.context(RunnerToolboxTest.oldConfig(), model, RunnerToolboxTest.approve, RunnerToolboxTest.ACTIONS.slice(0, 3));
     await runAgent(ctx, ctx.frontMan, "Add a Margherita.", null, []);
     assert.equal(model.calls.length, 3);
     for (const call of model.calls) {
-      assert.ok(!call.messages[0].content.includes(RunnerToolboxTest.NOTE));
+      assert.ok(call.messages[0].content.includes(RunnerToolboxTest.NOTE));
     }
   }
 }
@@ -648,7 +699,8 @@ test("each agent gets only the actions its toolbox agents name", RunnerToolboxTe
 test("a subagent's action call reaches the page", RunnerToolboxTest.testSubagentRunsItsAction);
 test("an irreversible action from a toolbox agent still asks first", RunnerToolboxTest.testIrreversibleAsksFirst);
 test("a partner network's toolbox agents get only the actions its bridge shares", RunnerToolboxTest.testPartnerGetsOnlyItsShared);
-test("without toolbox agents no agent gets a website action", RunnerToolboxTest.testWithoutEntriesNoAgentGetsAny);
+test("an older network file without toolbox agents gives every agent its actions", RunnerToolboxTest.testOldNetworkGivesEveryAgentAll);
+test("an older partner network file keeps the actions its bridge shares", RunnerToolboxTest.testOldPartnerNetworkKeepsShared);
 test("bad toolbox agents are left out with a note; REST ones keep their kind", RunnerToolboxTest.testBadAgentsLeftOut);
 test("the website-tools note reaches only agents that have website tools", RunnerToolboxTest.testNoteOnlyWhereToolsAre);
-test("without toolbox agents no agent gets the website-tools note", RunnerToolboxTest.testNoNoteWithoutEntries);
+test("in an older network file every agent gets the website-tools note", RunnerToolboxTest.testOldNetworkNoteEverywhere);
