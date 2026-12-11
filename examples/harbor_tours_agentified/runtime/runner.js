@@ -10,7 +10,7 @@
 // identically regardless of which loop drives it. The engine selects via ctx.useLangGraph.
 
 import { ChatMessageType, filterSlyData, allowedDownstreamSly, allowedFromDownstreamSly, parseExternalAgent } from "./kernel.js";
-import { actionContext, proposalRefs } from "./actions.js";
+import { actionContext, pickSlyData, proposalRefs } from "./actions.js";
 import { parseAgentResponse, agentPresentationContext, normalizePresentation, consolidateIntakePresentations } from "./cruse.js";
 import { applyPendingSteering, runInterruptibleModelCall } from "./turn-control.js";
 import { assertModelForRouter, effectiveModel } from "./model.js";
@@ -399,11 +399,23 @@ export async function dispatchToolCall(ctx, entry, args, parentSpan, chain) {
       throw new Error("Website action is not callable by this agent.");
     }
     const plan = ctx.actions.prepare({ kind: "action", action: entry.ref, arguments: args });
+    // The private keys the action reads go with the call, outside the model's arguments.
+    plan[0].slyData = pickSlyData(ctx.slyData, registered.slyData.reads);
     // A partner's write is confirmed in the partner's own window, not on this page.
     const confirm = registered.effect === "irreversible" && ctx.isTop
       ? ctx.confirmWebsiteActions : async () => true;
     const receipts = await ctx.actions.execute(plan, confirm, crypto.randomUUID());
-    return receipts?.[0] || { action: entry.ref, status: "cancelled", message: "Customer declined; nothing was submitted." };
+    const receipt = receipts?.[0];
+    if (!receipt) return { action: entry.ref, status: "cancelled", message: "Customer declined; nothing was submitted." };
+    // What the action wrote to sly_data stays in this network's sly_data. The model gets
+    // the receipt without it, and the trace shows only the key names.
+    if (receipt.slyData) {
+      const written = pickSlyData(receipt.slyData, registered.slyData.writes);
+      ctx.slyData = Object.assign(ctx.slyData || {}, written);
+      delete receipt.slyData;
+      trace.note("sly_data_written", { parent: parentSpan, origin: ctx.displayOrigin, action: registered.name, keys: Object.keys(written) });
+    }
+    return receipt;
   }
 
   if (entry.kind === "agent") {
@@ -522,6 +534,9 @@ export async function dispatchToolCall(ctx, entry, args, parentSpan, chain) {
     // object's prototype instead of adding a field, so it is skipped.
     const accepted = filterSlyData(returned, allowedFromDownstreamSly(callerSpec));
     for (const [key, value] of Object.entries(accepted)) if (key !== "__proto__") ctx.slyData[key] = value;
+    if (Object.keys(accepted).length) {
+      trace.note("sly_data_accepted", { parent: parentSpan, origin: ctx.displayOrigin, peerOrigin: host, keys: Object.keys(accepted) });
+    }
     for (const ref of proposalRefs(result)) ctx.allowedActionRefs?.add(ref);
     return result;
   }

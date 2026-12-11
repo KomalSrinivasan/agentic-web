@@ -47,7 +47,24 @@
           ]
         }
       },
-      "instructions": "\nYou are the assistant on the {site_name} website. You help visitors find, book and cancel room and suite stays, with extras like breakfast and parking.\n{grounding_rules}\nHow to work:\n- For boat trips, seal watching or walks, ask marrow_point_harbor_tours. It can find departures and book one. Offer to book, and when the visitor agrees, ask it to book that trip: the visitor checks it and types their own details in its window, so do not ask for them here.\n- For dinner or pizza, ask little_oven_pizza. It can read its menu and place an order for pickup or delivery. Offer to order, and when the visitor agrees, ask it to order those pizzas: the visitor types their own name and address in its window, so do not ask for them here.\n{partner_rules}\n{cruse_rules}\n",
+      "instructions": "\nYou are the assistant on the {site_name} website. You help visitors find, book and cancel room and suite stays, with extras like breakfast and parking.\n{grounding_rules}\nHow to work:\n- For boat trips, seal watching or walks, ask marrow_point_harbor_tours. It can find departures and book one. Offer to book, and when the visitor agrees, ask it to book that trip: the visitor checks it and types their own details in its window, so do not ask for them here.\n- Tour codes stay private: never give one. To cancel a tour, ask marrow_point_harbor_tours.\n- For dinner or pizza, ask little_oven_pizza. It can read its menu and place an order for pickup or delivery. Offer to order, and when the visitor agrees, ask it to order those pizzas: the visitor types their own name and address in its window, so do not ask for them here.\n{partner_rules}\n{cruse_rules}\n",
+      "allow": {
+        "from_downstream": {
+          "sly_data": [
+            "tour_code"
+          ]
+        },
+        "to_upstream": {
+          "sly_data": [
+            "tour_code"
+          ]
+        },
+        "to_downstream": {
+          "sly_data": [
+            "tour_code"
+          ]
+        }
+      },
       "tools": [
         "http://localhost:8081/marrow_point_harbor_tours",
         "http://[::1]:8083/little_oven_pizza"

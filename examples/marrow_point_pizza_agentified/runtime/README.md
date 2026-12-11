@@ -77,7 +77,8 @@ Edited files. Each one has a line near its top saying that it was changed:
   It lets the chat ask before a partner's window opens (`setActionWindowPrompt`). An
   action marked `confirmsInWindow` shows its own confirmation in that window, so the
   bridge skips its generic dialog.
-- `actions.js` keeps an action's `confirmsInWindow` mark.
+- `actions.js` keeps an action's `confirmsInWindow` mark, and its `slyData` policy (see
+  "Private context" below).
 - `hocon.js` stops with a parse error at a `}` inside an array, as when a `]` is
   missing, instead of looping until the page runs out of memory. This covers the site's
   own network files and the partner network files it runs.
@@ -129,11 +130,28 @@ Edited files. Each one has a line near its top saying that it was changed:
   pass what they write as HTML, parse as HTML or load as a script through
   `trusted-types.js`, so the chat works under `require-trusted-types-for 'script'`. `ui.js`
   also escapes the provider links, the theme's logo address and the log's event names.
+- `actions.js`, `action-transport.js`, `runner.js`, `engine.js` and `ui.js` carry
+  private context for site actions; see "Private context" below.
+  `ui.js` also no longer sends nsdeploy's demo `backend_token` with every message.
 - `discovered-actions.js` fills its copy of a source page's form inside the parsed page,
   not the live page, so nothing in the form loads or runs.
 - `engine.js` and `runner.js` report a call to a partner network that fails while it runs
   as a failed tool call, so the turn's events say `tool.failed`, not `tool.completed`.
   The calling agent still reads `Error from <host>: ...` (`toolFailure`).
+
+Private context. A value such as a booking code can go to the visitor without any model
+seeing it, as neuro-san's sly_data does. No model request ever holds sly_data.
+
+- An action's definition may add `slyData: {reads: [...], writes: [...]}`, as a neuro-san
+  coded tool gets `sly_data`. The action gets only the keys it reads, in its call
+  context's `slyData`. It returns new values in its result's `sly_data` field. The runtime
+  keeps only the keys it writes and takes the field out before the model reads the result
+  (`actions.js`, `runner.js`). As in neuro-san, a key set to `null` changes nothing. Across
+  a bridge, the partner's own definition decides again (`action-transport.js`).
+- The chat keeps the keys its front agent's `allow.to_upstream` lets through, in memory
+  only, and sends them with each later message (`engine.js`). As neuro-san's client does,
+  it merges new values in and never drops a key; New chat clears them all. It shows each
+  new or changed value to the visitor in a "Private to you" note, as plain text (`ui.js`).
 
 Publisher-funded router. nsdeploy's runtime can run without a visitor key only on its
 mock router. Spec §4 ("Default inference") also allows a default router that the

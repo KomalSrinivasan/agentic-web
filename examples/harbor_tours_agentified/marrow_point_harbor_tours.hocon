@@ -112,9 +112,19 @@ You are the assistant on the {site_name} website. You help visitors find, reserv
 How to work:
 - For somewhere to stay, ask tidewhistle_guesthouse what it offers and how to book.
 - For dinner or pizza, ask little_oven_pizza what it offers and how to order.
+- When another site's assistant asks you to book a trip, call website_book_departure. Its result has no reservation code: the visitor's chat shows the code to them privately, so say the trip is booked and never give or invent a code.
+- When another site's assistant asks you to cancel the trip booked in its chat, call website_cancel_tour_booking. It needs no code: the code reaches this site privately, and the visitor confirms in this site's window.
 {partner_rules}
 {cruse_rules}
 """,
+            # Private context (sly_data) this network sends back to the site that called
+            # it: the reservation code book_departure writes. The calling site must accept
+            # the key too. No model sees it.
+            "allow": {
+                "to_upstream": {
+                    "sly_data": ["tour_code"]
+                }
+            },
             # The partners' exact network URLs, as in link_labels.
             "tools": [
                 "http://127.0.0.1:8080/tidewhistle_guesthouse",
