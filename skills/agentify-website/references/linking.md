@@ -40,7 +40,8 @@ partners, each after its own card (`runtime/engine.js`, `_assertAllowedPeer`).
   and 90 s (`runtime/engine.js`, `runTurn`). The 90 s limit is checked when an agent or
   partner call starts; it does not stop one already running (`runtime/runner.js`,
   `consumeAgentBudget` and `consumeRemoteBudget`). Time the visitor spends on a consent
-  card does not count against it (`runtime/engine.js`, `requestConsent`). The runtime
+  card, the website-action confirmation or the link prompt does not count against it,
+  and they are shown one at a time (`runtime/engine.js`, `askVisitor`). The runtime
   also sets no timeout on a partner's files (`runtime/remote.js`, `fetchManifest` and
   `fetchText`, and `runtime/engine.js`, `_loadPublishedLinks`), so a partner that
   accepts the connection but never answers leaves the visitor's chat waiting until they

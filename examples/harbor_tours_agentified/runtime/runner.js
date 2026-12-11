@@ -369,6 +369,16 @@ function changed(a, b) {
   try { return JSON.stringify(a) !== JSON.stringify(b); } catch { return true; }
 }
 
+// The error for a tool call that failed after something ran, such as a call to a
+// partner network that failed while it ran. executeToolCalls reports the call as failed
+// and gives the model this text instead of "Error from tool '<name>': ...", which the
+// template's rules read as "nothing ran" (templates/network.hocon).
+export function toolFailure(text, cause) {
+  const error = new Error(text, { cause });
+  error.toolResult = text;
+  return error;
+}
+
 // Execute sibling tool calls concurrently while preserving their model-visible
 // result order. Each sibling receives a private sly_data snapshot; writes are
 // merged back in call order so a faster tool cannot create nondeterministic state.
@@ -407,7 +417,9 @@ export async function executeToolCalls(ctx, calls, parentSpan, chain, { maxConcu
         results[index] = { ...call, content, slyData: callCtx.slyData };
       } catch (error) {
         const message = String(error?.message || error);
-        const content = `Error from tool '${call.name}': ${message}`;
+        const content = typeof error?.toolResult === "string"
+          ? error.toolResult
+          : `Error from tool '${call.name}': ${message}`;
         ctx.trace.end(span, { status: "error", error: message, resultPreview: content.slice(0, 240) });
         results[index] = { ...call, content, error, slyData: callCtx.slyData };
       }
