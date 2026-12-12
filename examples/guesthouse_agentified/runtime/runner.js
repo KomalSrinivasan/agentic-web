@@ -9,7 +9,7 @@
 // sandboxed coded tool, REST/toolbox tool, remote fetched-and-run network) executes
 // identically regardless of which loop drives it. The engine selects via ctx.useLangGraph.
 
-import { ChatMessageType, filterSlyData, allowedDownstreamSly, parseExternalAgent } from "./kernel.js";
+import { ChatMessageType, filterSlyData, allowedDownstreamSly, allowedFromDownstreamSly, parseExternalAgent } from "./kernel.js";
 import { actionContext, proposalRefs } from "./actions.js";
 import { parseAgentResponse, agentPresentationContext, normalizePresentation, consolidateIntakePresentations } from "./cruse.js";
 import { applyPendingSteering, runInterruptibleModelCall } from "./turn-control.js";
@@ -216,13 +216,15 @@ export async function buildToolTable(ctx, spec, chain, parentSpan) {
       const name = safeName(parseExternalAgent(ref, ctx.baseOrigin).agentName);
       const host = hostOfUrl(ref);
       const label = ctx.network.linkLabels?.[ref] || name;
-      toolByName.set(name, { kind: "remote", url: ref, label });
+      // callerSpec is the agent that has this tool. Its allow rules decide the sly_data
+      // that goes to the partner and comes back.
+      toolByName.set(name, { kind: "remote", url: ref, label, callerSpec: spec });
       toolSchemas.push(schemaFor(name, { description: `Hand off to the ${label} network. Provide a natural-language request.` }));
     } else if (c.kind === "link") {
       // A dangling HOCON reference remains callable. Resolution is deferred until
       // the model actually selects it, at which point the UI asks for a peer URL.
       const name = safeName(ref);
-      toolByName.set(name, { kind: "link", reference: ref });
+      toolByName.set(name, { kind: "link", reference: ref, callerSpec: spec });
       toolSchemas.push(schemaFor(name, {
         description: `Hand off to the linked agent network "${ref}". If it is not linked yet, ask the developer for its nsDeploy site URL.`,
       }));
@@ -521,7 +523,7 @@ export async function dispatchToolCall(ctx, entry, args, parentSpan, chain) {
   if (entry.kind === "link") {
     const target = await ctx.resolveLink(entry.reference, parentSpan);
     if (!target) return `The user did not link '${entry.reference}'. Continue without it.`;
-    return dispatchToolCall(ctx, { kind: "remote", url: target, label: entry.reference }, args, parentSpan, chain);
+    return dispatchToolCall(ctx, { kind: "remote", url: target, label: entry.reference, callerSpec: entry.callerSpec }, args, parentSpan, chain);
   }
 
   if (entry.kind === "remote") {
@@ -571,13 +573,20 @@ export async function dispatchToolCall(ctx, entry, args, parentSpan, chain) {
       }
       throw err;
     }
-    const downstreamSly = filterSlyData(ctx.slyData, allowedDownstreamSly(ctx.network.getAgentSpec(ctx.frontMan)) || []);
+    // As in neuro-san, the agent that makes the call sets the sly_data rules for it.
+    const callerSpec = entry.callerSpec || ctx.network.getAgentSpec(ctx.frontMan);
+    const downstreamSly = filterSlyData(ctx.slyData, allowedDownstreamSly(callerSpec) || []);
     const request = {
       user_message: { type: ChatMessageType.HUMAN, text: requestText },
       sly_data: downstreamSly,
       chat_filter: { chat_filter_type: "MINIMAL" },
     };
-    const result = await session.invoke(request, { parentSpan, chain, composition: ctx.composition });
+    const { result, slyData: returned } = await session.invoke(request, { parentSpan, chain, composition: ctx.composition });
+    // Keep only the fields this agent accepts back (allow.from_downstream). They join this
+    // call's sly_data, never the text the model reads. "__proto__" would change the
+    // object's prototype instead of adding a field, so it is skipped.
+    const accepted = filterSlyData(returned, allowedFromDownstreamSly(callerSpec));
+    for (const [key, value] of Object.entries(accepted)) if (key !== "__proto__") ctx.slyData[key] = value;
     for (const ref of proposalRefs(result)) ctx.allowedActionRefs?.add(ref);
     return result;
   }

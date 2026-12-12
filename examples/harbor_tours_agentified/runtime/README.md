@@ -96,6 +96,16 @@ Edited files. Each one has a line near its top saying that it was changed:
   or boolean rule on a front agent makes every partner call fail. Any other rule, such as
   a plain string, lets nothing through. As in neuro-san, `"*"` in a list names a field
   called `*`; it does not let every field through.
+- `engine.js` and `runner.js` apply neuro-san's other two `sly_data` rules. When a
+  partner network is done, it sends back only the fields its front agent's
+  `allow.to_upstream` lets through, and the agent that called it keeps only the fields its
+  `allow.from_downstream` accepts. Without both rules, nothing comes back. The fields join
+  the caller's `sly_data`, never the text its model reads. The fields this site's front
+  agent's `allow.to_upstream` lets through come back to the page as the turn result's
+  `slyData`. As in neuro-san, the agent that calls a partner sets these rules and its
+  `allow.to_downstream`, not always the front agent. Also as in neuro-san, `kernel.js`
+  reads a plain `allow.sly_data` rule when the agent has no `allow.to_downstream`
+  `sly_data` rule. It sets only what goes to a partner, not what comes back.
 - `index.js` tells visitors that only actions that cannot be undone ask first, when the
   site offers `website_*` tools. Opening its "website actions connected" line lists the
   page's actions by name and marks the ones that ask first. It also finishes an
