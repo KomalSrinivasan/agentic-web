@@ -713,6 +713,7 @@ class AgentifiedSiteTest {
         kind: "remote",
         url: partner.url,
         label: partner.label,
+        callerSpec: spec,
       });
       assert.ok(loaded.manifest.allowed_peers.includes(new URL(partner.url).origin), `allowed_peers lacks ${new URL(partner.url).origin}.`);
       assert.ok(spec.instructions.includes(`ask ${name} what it offers and how to book`), `The instructions do not say what to ask ${name}.`);
