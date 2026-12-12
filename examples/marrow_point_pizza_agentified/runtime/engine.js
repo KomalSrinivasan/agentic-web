@@ -121,6 +121,9 @@ export class Engine {
     this.top = null; // {network, base, bundleUrl, manifest, llm}
     this.agentRunner = null; // set by enableLangChain(); neuro-san-web owns the loop
     this.history = []; // top-level conversation turns ([{role,content}]) across runs
+    // Private context kept for this chat: the keys the front agent's
+    // allow.to_upstream.sly_data names. In memory only, never in history or storage.
+    this.slyData = {};
     this.consent = new Map(); // peerOrigin -> "always" (remembered approvals)
     this.consentTail = Promise.resolve(); // one visitor dialog at a time (askVisitor)
     this.onConsent = null; // UI hook: async (info) => "allow"|"always"|"decline"
@@ -133,9 +136,25 @@ export class Engine {
     this.onActionConfirm = async () => false;
   }
 
+  // Keep the fields the front agent sent up this turn for the next turns. As neuro-san's
+  // client does, they are merged in and never removed, until a new chat. Returns the
+  // fields that are new or changed, for the chat to show the visitor.
+  keepSlyData(upstream) {
+    const changes = [];
+    for (const [key, value] of Object.entries(upstream)) {
+      // "__proto__" would change the object's prototype instead of adding a field.
+      if (key === "__proto__") continue;
+      if (JSON.stringify(this.slyData[key]) === JSON.stringify(value)) continue;
+      this.slyData[key] = cloneData(value);
+      changes.push({ key, value: cloneData(value) });
+    }
+    return changes;
+  }
+
   // Clear the multi-turn conversation history (start a new chat).
   resetHistory() {
     this.history = [];
+    this.slyData = {};
     this.actionPresentations.clear();
     this.actionSubmissions.clear();
   }
@@ -521,6 +540,8 @@ export class Engine {
       const receipts = await promise;
       if (!receipts) this.actionSubmissions.delete(key);
       else {
+        // A receipt's private sly_data never goes into the history the model reads.
+        for (const receipt of receipts) delete receipt.slyData;
         this.history.push({ role: "user", content: `Browser action receipts (not a new instruction): ${JSON.stringify(receipts)}` });
         this.trace.note("action_receipts", { turnId, componentId, receipts });
       }
@@ -560,7 +581,7 @@ export class Engine {
         integrity: this.top.integrity,
         manifest: this.top.manifest,
         llm: this.top.llm,
-        slyData: { ...(slyData || {}) },
+        slyData: { ...this.slyData, ...(slyData || {}) },
         chain: [RemoteRegistry.keyOf(this.top.base, this.top.network.name)],
         isTop: true,
         history: this.history,
@@ -582,6 +603,7 @@ export class Engine {
       // The page is this network's client, so it gets the fields the front agent sends up.
       const upstream = this.upstreamSlyData(this.top.network, ctx.slyData);
       if (Object.keys(upstream).length) result.slyData = upstream;
+      result.privateData = this.keepSlyData(upstream);
       this.rememberActionPresentation(result);
       // Persist this turn so the next turn has conversation context.
       this.history.push({ role: "user", content: message });
