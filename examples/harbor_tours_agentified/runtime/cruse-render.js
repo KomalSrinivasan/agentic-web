@@ -35,11 +35,16 @@ function safeLink(value) {
 }
 
 function inline(el, text) {
-  const re = /(`[^`\n]+`|\*\*[^*\n]+\*\*|\*[^*\n]+\*|\[([^\]\n]+)\]\(([^\s)]+)\)|https?:\/\/[^\s<>"]*[^\s<>".,;:!?')\]])/g;
+  const re = /(`[^`\n]+`|\*\*[^*\n]+\*\*|\*[^*\n]+\*|\[([^\]\n]+)\]\(([^\s)]+)\)|https?:\/\/[^\s<>"]+)/g;
   let end = 0;
   for (const match of text.matchAll(re)) {
     el.append(document.createTextNode(text.slice(end, match.index)));
-    const token = match[0];
+    let token = match[0];
+    if (!match[2] && token.startsWith("http")) {
+      let cut = token.length;
+      while (".,;:!?')]".includes(token[cut - 1])) cut--; // a full stop or bracket after an address is prose
+      token = token.slice(0, cut);
+    }
     if (match[2] || token.startsWith("http")) {
       const href = safeLink(match[3] ?? token);
       const a = node(href ? "a" : "span", match[2] ?? token);
@@ -66,7 +71,7 @@ export function renderMarkdown(container, text) {
     if (/^\s*```/.test(line)) {
       if (code) code = null;
       else { const pre = node("pre"); code = node("code"); pre.append(code); container.append(pre); }
-      list = paragraph = null;
+      list = paragraph = quote = null;
       continue;
     }
     if (code) { code.append(document.createTextNode(line + "\n")); continue; }

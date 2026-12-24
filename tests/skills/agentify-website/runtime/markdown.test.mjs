@@ -73,3 +73,13 @@ test("a run of lines starting with > becomes one blockquote", () => {
 test("a blank line ends a quote, and an empty > line splits its paragraphs", () => {
   assert.equal(render("> a\n>\n> b\n\n> c"), "<blockquote><p>a</p><p>b</p></blockquote><blockquote><p>c</p></blockquote>");
 });
+
+test("a code block ends a quote, so a later quote starts a new one below it", () => {
+  assert.equal(render("> a\n```\ncode\n```\n> b"), "<blockquote><p>a</p></blockquote><pre><code>code\n</code></pre><blockquote><p>b</p></blockquote>");
+});
+
+test("a long run of marks after an address stays fast and outside the link", () => {
+  const started = Date.now();
+  assert.equal(render(`https://example.gov/a${".".repeat(50000)}`), `<p>${link("https://example.gov/a")}${".".repeat(50000)}</p>`);
+  assert.ok(Date.now() - started < 1000);
+});
